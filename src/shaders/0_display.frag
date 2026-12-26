@@ -8,7 +8,6 @@ layout(binding  = 2) uniform sampler2D uDepthTex;
 layout(location = 1) uniform mat4 uView;
 layout(location = 2) uniform mat4 uProjection;
 layout(location = 3) uniform vec3 uCameraPos;
-layout(location = 4) uniform vec3 F0;
 layout(location = 0)out vec4 outScreenColor;
 
 vec3 FresnelSchlick(vec3 pNormal, vec3 pIncidence, vec3 F0)
@@ -122,6 +121,7 @@ void main()
 
     vec3 incidence = normalize(worldPos - uCameraPos.xyz);
     vec3 viewDir = normalize(uCameraPos.xyz - worldPos);
+    const vec3 F0 = vec3(0.02);
     vec3 fresnel = FresnelSchlick(surfaceNormal, viewDir, F0);
     vec3 rayDir = reflect(incidence, surfaceNormal);
 
