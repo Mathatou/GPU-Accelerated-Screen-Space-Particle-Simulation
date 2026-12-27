@@ -103,13 +103,18 @@ void main()
     vec3 thicknessVec = vParticle.velocity_size.xyz * uDeltaTime;
     float thickness = length(thicknessVec);   
     float depthValue = texture(uDepthTex, lUV).r; // Sample the depth
-    float particleDepth = ndcSpacePos.z * 0.5 + 0.5; // Convert particle depth to [0, 1] range
+    float particleDistance = clipSpacePos.w; // distance from the camera to the particle in view space
 
     vec3 surfaceNormal = texture(uNormalTex,lUV).xyz;
     // Do not do the collision computation if the particle is outside the screen bounds
     if(lUV.x > 0.0 && lUV.x < 1.0 && lUV.y > 0.0 && lUV.y < 1.0)
     {
-        if(particleDepth > depthValue && particleDepth < depthValue + thickness)
+        float surfaceNdcZ = depthValue * 2.0 - 1.0;
+        float surfaceDistance = uProjection[3][2] / (surfaceNdcZ + uProjection[2][2]);
+
+        if(particleDistance > surfaceDistance && 
+           particleDistance < surfaceDistance + thickness &&
+           dot(vParticle.velocity_size.xyz, surfaceNormal) < 0.0)
         {
             float reboundRatio = 0.5; // Adjust this value to control the bounce effect
             vParticle.velocity_size.xyz = reflect(vParticle.velocity_size.xyz, surfaceNormal) * reboundRatio; // Reflect the velocity based on the surface normal
@@ -118,7 +123,7 @@ void main()
 
     Update(uDeltaTime, vParticle, index);
     
-    if(vParticle.position_lifetime.y <= -1.4 || vParticle.position_lifetime.w <= 0.0)
+    if(vParticle.position_lifetime.y <= -2.5 || vParticle.position_lifetime.w <= 0.0)
     {
         ResetParticle(vParticle, seed);
     }
