@@ -210,6 +210,17 @@ void Scene::Cleanup(SDL_Window* pWindow, SDL_GLContext pCtx)
     normalTexture.reset();
     depthTexture.reset();
     ShadowMapTexture.reset();
+    geometryProgram.reset();
+    displayProgram.reset();
+    computeProgram.reset();
+    particleProgram.reset();
+    shadowProgram.reset();
+    gParticleSSBO.reset();
+    cubeVBO.reset();
+    planeVBO.reset();
+    cubeVAO.reset();
+    planeVAO.reset();
+    emptyVAO.reset();
     SDL_GL_DestroyContext(pCtx);
     SDL_DestroyWindow(pWindow);
 }
