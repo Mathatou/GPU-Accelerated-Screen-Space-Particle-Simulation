@@ -117,13 +117,14 @@ void main()
         float penetration = dot(surfacePos - particlePos, surfaceNormal);
         
         if(penetration > 0.0  && 
-           penetration - thickness < 0.0 &&
+           penetration < thickness &&
            depthValue < 1.0 &&
+           particleDistance > 0.0 &&
            dot(vParticle.velocity_size.xyz, surfaceNormal) < 0.0)
         {
             float reboundRatio = 0.5; // Adjust this value to control the bounce effect
             vParticle.velocity_size.xyz = reflect(vParticle.velocity_size.xyz, surfaceNormal) * reboundRatio; // Reflect the velocity based on the surface normal
-            vParticle.color = vec4(1.0, 0.0, 0.0, 1.0); // Change color to red on collision
+            // vParticle.color = vec4(1.0, 0.0, 0.0, 1.0); // Change color to red on collision
         }
     }
 
