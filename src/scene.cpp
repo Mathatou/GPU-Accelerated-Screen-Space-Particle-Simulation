@@ -161,6 +161,20 @@ void Scene::DrawGeometry(ge::gl::Program &pProgram, bool pSendUniforms)
     pProgram.setMatrix4fv("uModel", glm::value_ptr(model));
     Draw3DCube();
 
+    /// Rotating cube, floating above the left bank. Its faces keep changing direction,
+    /// which shows that the drops bounce according to the surface normal.
+    if(pSendUniforms)
+    {
+        pProgram.set1f("uRoughness", 0.6f);
+        pProgram.set4fv("uColor", glm::value_ptr(glm::vec4(0.80, 0.25, 0.20, 1.0)));
+    }
+    const float cubeRotationSpeed = glm::radians(45.0f); // One full turn every 8 seconds
+    // A corner is sqrt(3) = 1.73 from the center, so the cube never goes below y = -0.73 (top of the bank: -1.25)
+    model = glm::translate(glm::mat4(1.0f), rotatingCubeCenter);
+    model = glm::rotate(model, GetTime() * cubeRotationSpeed, glm::vec3(1.0f, 1.0f, 0.0f));
+    pProgram.setMatrix4fv("uModel", glm::value_ptr(model));
+    Draw3DCube();
+
     /// Water plane
     if(pSendUniforms)
     {
@@ -548,6 +562,8 @@ void Scene::DrawScene(int windowWidth, int windowHeight, const SceneParameters& 
     computeProgram->setMatrix4fv("uView",glm::value_ptr(view));
     computeProgram->setMatrix4fv("uProjection",glm::value_ptr(projection));
     computeProgram->set3fv("uCameraPos",glm::value_ptr(lCamera.GetPosition()));
+    computeProgram->set1i("uHighlightCubeHits", parameters.highlightCubeHits ? 1 : 0);
+    computeProgram->set3fv("uCubeCenter", glm::value_ptr(rotatingCubeCenter));
     normalTexture->bind(0);
     colorTexture->bind(1);
     depthTexture->bind(2);

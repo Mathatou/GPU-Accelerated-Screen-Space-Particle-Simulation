@@ -24,6 +24,11 @@ layout(location = 4) uniform vec3 uParticleColor; // Color of the particles
 layout(location = 5) uniform int uIsColorManual; // Flag to determine if the color is manual or from the texture
 layout(location = 6) uniform int uFrameCounter;
 layout(location = 7) uniform vec3 uCameraPos;
+layout(location = 8) uniform int uHighlightCubeHits; // 1: drops that bounce off the rotating cube turn yellow
+layout(location = 9) uniform vec3 uCubeCenter; // Center of the rotating cube, in world space
+
+const vec3 HIGHLIGHT_COLOR = vec3(1.0, 0.9, 0.1);
+const float CUBE_HIT_RADIUS = 1.9; // A bit more than the center-corner distance, sqrt(3) = 1.73
 
 void Update(float deltaTime, inout Particle pParticle, uint pIndex)
 {
@@ -87,7 +92,9 @@ void main()
     if(index >= uActiveParticleCount) return;
 
     Particle vParticle = particles[index];
-    if(uIsColorManual != 0)
+    // Highlighted drops stay yellow until they respawn, or until the option is switched off
+    bool isHighlighted = vParticle.color.rgb == HIGHLIGHT_COLOR;
+    if((uIsColorManual != 0 && !isHighlighted) || (uHighlightCubeHits == 0 && isHighlighted))
     {
         vParticle.color = vec4(uParticleColor, 1.0);
     }
@@ -124,7 +131,10 @@ void main()
         {
             float reboundRatio = 0.5; // Adjust this value to control the bounce effect
             vParticle.velocity_size.xyz = reflect(vParticle.velocity_size.xyz, surfaceNormal) * reboundRatio; // Reflect the velocity based on the surface normal
-            // vParticle.color = vec4(1.0, 0.0, 0.0, 1.0); // Change color to red on collision
+            if(uHighlightCubeHits != 0 && distance(particlePos, uCubeCenter) < CUBE_HIT_RADIUS)
+            {
+                vParticle.color = vec4(HIGHLIGHT_COLOR, 1.0);
+            }
         }
     }
 

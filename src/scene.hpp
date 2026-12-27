@@ -18,6 +18,7 @@ struct SceneParameters
     glm::vec4 lightColor{1.0f};
     float lightIntensity = 1.0f;
     float deltaTime = 0.0f;
+    bool highlightCubeHits = false; // Drops that bounce off the rotating cube turn yellow
 };
 
 class Scene
@@ -107,6 +108,7 @@ class Scene
         std::shared_ptr<ge::gl::VertexArray> waterVAO;
         std::shared_ptr<ge::gl::VertexArray> emptyVAO;
         std::shared_ptr<ge::gl::Framebuffer> depthMapFBO;
+        const glm::vec3 rotatingCubeCenter{-5.0f, 1.0f, 0.0f};
         int uFrameCounter = 0; // Frame counter for time-based updates
         /// @brief Loads a shader source file from the configured shader directory.
         std::string LoadShader(const std::string& fileName);

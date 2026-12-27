@@ -203,6 +203,7 @@ int main()
         ImGui::Begin("Scene Parameters");
         ImGui::Text("Particles number : ");
         ImGui::SliderInt("##0", &sceneParameters.activeParticleCount, 1, maxParticleCount);
+        ImGui::Checkbox("Highlight drops bouncing off the cube", &sceneParameters.highlightCubeHits);
         ImGui::Spacing();
 
         if(ImGui::CollapsingHeader("Particle Color Parameters"))
