@@ -7,7 +7,7 @@ import os
 os.makedirs("cap", exist_ok=True)
 import re,sys,time,glfw,numpy as np
 from OpenGL.GL import *
-from PIL import Image
+from PIL import Image, ImageDraw
 import OpenGL; 
 SRC=sys.argv[1]; T0=time.time()
 def rd(f): return open(f'{SRC}/shaders/{f}',encoding='utf-8').read()
@@ -78,6 +78,10 @@ ssbo=glGenBuffers(1); glBindBuffer(GL_SHADER_STORAGE_BUFFER,ssbo); glBufferData(
 cam=dict(p=(0,0,15.),yaw=-90,pitch=0); fr=0; q=glGenQueries(6); timing=False
 def st(k):
     if timing: glQueryCounter(int(q[k]),GL_TIMESTAMP)
+CC=re.search(r'rotatingCubeCenter\{(-?[\d.]+)f, (-?[\d.]+)f, (-?[\d.]+)f\}',open(f'{SRC}/scene.hpp',encoding='utf-8').read()); CC=np.array([float(x) for x in CC.groups()])
+SPEED=num(r'cubeRotationSpeed = glm::radians\(([\d.]+)f\)'); AXIS=norm([float(x) for x in re.search(r'cubeRotationSpeed, glm::vec3\(([\d.]+)f, ([\d.]+)f, ([\d.]+)f\)',cpp).groups()])
+def spin():   # rotation of the cube in the frame drawn last
+    an=np.radians(fr*.016*SPEED); K=np.array([[0,-AXIS[2],AXIS[1]],[AXIS[2],0,-AXIS[0]],[-AXIS[1],AXIS[0],0]]); return np.eye(3)+np.sin(an)*K+(1-np.cos(an))*K@K
 def draw(p,send):
     t=3.2
     def mat(c,r,w=0): 
@@ -85,6 +89,7 @@ def draw(p,send):
     def d(v,m,n=36): m4(p,'uModel',m); glBindVertexArray(v); glDrawArrays(GL_TRIANGLES,0,n)
     mat((.55,.27,.07),.85); d(cube,tr(t,-1,0)); d(cube,tr(t,1,0))
     mat((.11,.32,.22),.75); [d(cube,tr(*x)) for x in((t+2,1,0),(t-2,1,0),(t,1,2),(t,1,-2),(t,3,0))]
+    m=tr(*CC); m[:3,:3]=spin(); mat((.8,.25,.2),.6); d(cube,m)
     mat((.66,.88,1.),.05,1); send and f(p,'iTime',fr*.016); d(river,tr(0,WY,.7),80*42*6)
     mat((.56,.41,.14),.9); [d(plane,tr(x,0,.7,(.5,2.5,1.1))) for x in(-7,7)]
 def cammat():
@@ -96,7 +101,7 @@ def frame(n):
     L=norm((1,-1,.6)); ls=ortho(20,.1,50)@look(-L*25,(0,0,0),(0,1,0)); m4(P['shadow'],'uLightSpaceMatrix',ls); draw(P['shadow'],False); glViewport(0,0,W,H); st(1)
     c=P['comp']; glUseProgram(c); f(c,'uDeltaTime',.016); i1(c,'uFrameCounter',fr); f(c,'uCameraPos',*cam['p']); m4(c,'uView',v); m4(c,'uProjection',pr)
     for k,t in enumerate((gn,gc,gd)): glActiveTexture(GL_TEXTURE0+k); glBindTexture(GL_TEXTURE_2D,t)
-    i1(c,'uActiveParticleCount',n); f(c,'uParticleColor',95/255,166/255,238/255); i1(c,'uIsColorManual',0); glDispatchCompute((n+255)//256,1,1); glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT|GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT); st(2)
+    i1(c,'uActiveParticleCount',n); f(c,'uParticleColor',95/255,166/255,238/255); i1(c,'uIsColorManual',0); i1(c,'uHighlightCubeHits',0); f(c,'uCubeCenter',*CC); glDispatchCompute((n+255)//256,1,1); glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT|GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT); st(2)
     g=P['geo']; glClearColor(.2,.2,.2,1); glBindFramebuffer(GL_FRAMEBUFFER,gf); glUseProgram(g); glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D,sm); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT)
     m4(g,'uLightSpaceMatrix',ls); f(g,'uLightDir',*L); f(g,'uLightColor',1.,1.,1.,1.); f(g,'uLightIntensity',1.); m4(g,'uView',v); m4(g,'uProjection',pr); f(g,'uCameraPos',*cam['p']); draw(g,True); st(3)
     d=P['disp']; glBindFramebuffer(GL_FRAMEBUFFER,of); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT); glUseProgram(d)
@@ -121,27 +126,54 @@ def sdf(P):   # signed distance to the nearest box: negative inside
     best=np.full(len(P),1e9)
     for lo,hi in BOX:
         lo,hi=np.array(lo),np.array(hi); q=np.abs(P-(lo+hi)/2)-(hi-lo)/2; best=np.minimum(best,np.linalg.norm(np.maximum(q,0),axis=1)+np.minimum(q.max(1),0))
-    return best
+    q=np.abs((P-CC)@spin())-1   # the rotating cube, in its own axes
+    return np.minimum(best,np.linalg.norm(np.maximum(q,0),axis=1)+np.minimum(q.max(1),0))
 def collisions(name,n=100000,frames=60):
     run(200,n); A=parts(n); D=[]; entered=hit=0; was=None
     for _ in range(frames):
-        frame(n); B=parts(n); alive=np.abs(A[:,3]-B[:,3]-.016)<1e-4; free=A[:,4:7]-[0,9.81*.016,0]
-        bounce=alive&(np.abs(B[:,4:7]-free).max(1)>1e-3); d=sdf(A[:,:3]); D.append(np.abs(d[bounce]))
+        d=sdf(A[:,:3]); frame(n); B=parts(n); alive=np.abs(A[:,3]-B[:,3]-.016)<1e-4; free=A[:,4:7]-[0,9.81*.016,0]
+        bounce=alive&(np.abs(B[:,4:7]-free).max(1)>1e-3); D.append(np.abs(d[bounce]))
         if was is not None: e=alive&(was>0)&(d<0)&ok; entered+=e.sum(); hit+=(e&bounce).sum()
         was,ok,A=d,alive,B
     D=np.concatenate(D); print('COLL',name,'bounces/frame',round(len(D)/frames),'distance to real surface p50/p90/p99',np.round(np.percentile(D,[50,90,99]),3),'share >0.5',round((D>.5).mean(),4),'| drops entering a solid that bounce',round(hit/max(entered,1),3),'of',entered)
 collisions('start view')
-setcam((-3,3.5,13),-65,-14); collisions('raised view'); setcam((0,0,15.),-90,0); run(100,100000)
+setcam((-3,3.5,14),-75,-14); collisions('raised view'); setcam((0,0,15.),-90,0); run(100,100000)
+# bounces off the rotating cube: compare the new direction with the reflection about its real faces
+def cubetest(n=300000,frames=120):
+    run(200,n); A=parts(n); near=[]; anyf=[]; edge=[]
+    for _ in range(frames):
+        R=spin(); frame(n); B=parts(n); alive=np.abs(A[:,3]-B[:,3]-.016)<1e-4; free=A[:,4:7]-[0,9.81*.016,0]
+        l=(A[:,:3]-CC)@R; k=alive&(np.abs(B[:,4:7]-free).max(1)>1e-3)&(np.abs(l).max(1)<1.02); A,l,v,o=B,np.abs(l[k]),A[k,4:7],B[k,4:7]+[0,9.81*.016,0]
+        e=[]   # angle to the reflection about each face direction
+        for m in R.T: w=v-2*(v@m)[:,None]*m; e.append(np.degrees(np.arccos(np.clip((w*o).sum(1)/np.linalg.norm(w,axis=1)/np.linalg.norm(o,axis=1),-1,1))))
+        e=np.array(e).T; near.append(e[np.arange(len(l)),l.argmax(1)]); anyf.append(e.min(1)); edge.append(1-np.sort(l,1)[:,1])
+    near,anyf,edge=map(np.concatenate,(near,anyf,edge)); print('CUBE bounces',len(near),'| within 1 deg of the reflection about the nearest face',round((near<1).mean(),3),'about any face',round((anyf<1).mean(),3),'| median distance to an edge, nearest face matches / does not',np.round([np.median(edge[near<1]),np.median(edge[near>=1])],2))
+setcam((-4,3.5,9),-95,-16); cubetest(); setcam((0,0,15.),-90,0); run(100,100000)
 # respawn variety
 seen=[set() for _ in range(2000)]; prev=parts(2000); births=0; Bn=np.zeros(2000,int)
 for _ in range(500):
     frame(2000); c=parts(2000); r=np.where(c[:,3]>prev[:,3])[0]; births+=len(r); Bn[r]+=1; [seen[k].add(tuple(c[k,:3])) for k in r]; prev=c
 print('RESPAWN births',births,'distinct spawn points',sum(map(len,seen)),'particles that repeated a point',sum(len(x)<k for x,k in zip(seen,Bn)))
 run(240,1000000); shot('default_1m')
-setcam((-3,3.5,13),-65,-14); run(240,100000); shot('hero'); run(2,0); shot('hero_dry')
+setcam((-3,3.5,14),-75,-14); run(240,100000); shot('hero'); run(2,0); shot('hero_dry')
 # same view, with the drops that have bounced painted red
 new,cs=P['comp'],rd('0_particle.comp'); k='* reboundRatio;'; assert cs.count(k)==1
 P['comp']=prog((C,cs.replace(k,k+' vParticle.color=vec4(1.0,0.1,0.05,1.0);'))); run(300,40000); shot('hits'); P['comp']=new; run(200,1000000)
+# paths of drops that bounce off the cube: 9 frames before the bounce in blue, 16 after it in yellow
+def px(q): c=pr@vw@np.append(q,1); return ((c[0]/c[3]+1)*W/2,(1-c[1]/c[3])*H/2)
+size(1200,900); setcam((-7,3.4,8.2),-76,-13); n=150000
+for name,mid in(('flat',0),('tilted',125)):   # frame of the 500-frame turn at the middle of the recording
+    run(100+(mid-22-(fr+100))%500,n); X=[parts(n)]
+    for k in range(44):
+        frame(n); X.append(parts(n))
+        if k==21: run_fr=fr; frame(0); shot('cube_'+name); fr=run_fr   # the scene without rain, at that moment
+    X=np.array([x[:,:8] for x in X]); im=Image.open(f'cap/cube_{name}.png'); dr=ImageDraw.Draw(im); vw,pr=cammat(); done=0
+    for t in range(17,27):
+        j=np.abs(X[t+1,:,4:7]-X[t,:,4:7]+[0,9.81*.016,0]).max(1)>1e-3; j=np.where(j&(np.linalg.norm(X[t,:,:3]-CC,axis=1)<1.9)&(np.diff(X[t-9:t+17,:,3],axis=0).max(0)<0))[0]
+        for i in j[:4]:
+            dr.line([px(q) for q in X[t-9:t+1,i,:3]],fill=(120,190,255),width=4); dr.line([px(q) for q in X[t:t+17,i,:3]],fill=(255,230,25),width=4); x,y=px(X[t,i,:3]); dr.ellipse((x-6,y-6,x+6,y+6),fill=(255,255,255)); done+=1
+    im.save(f'cap/cube_{name}.png'); print('paths drawn',name,done)
+size(1920,1080); run(200,1000000)
 setcam((0,.2,14),-82,-8); run(3,0); shot('ssr_on'); 
 variant('disp','0_display.vert','0_display.frag','0.85 * edgeFade','0.0 * edgeFade'); run(1,0); shot('ssr_off')
 P['disp']=prog((V,rd('0_display.vert')),(F,rd('0_display.frag')))
