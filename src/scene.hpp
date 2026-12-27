@@ -45,6 +45,9 @@ class Scene
 
         /// @brief Creates the plane vertex and vertex-array objects.
         void InitPlane();
+        
+        /// @brief Creates the water vertex and vertex-array objects.
+        void InitWater();
 
         /// @brief Creates the requested number of particles.
         void InitParticle(int pNumber);
@@ -57,6 +60,10 @@ class Scene
 
         /// @brief Draws the plane using its configured vertex array.
         void Draw3DPlane();
+
+        /// @brief Draws the water using its configured vertex array.
+        void Draw3DWater();
+
         /// @brief Updates particles and renders the complete scene.
         void DrawScene(int windowWidth, int windowHeight, const SceneParameters& parameters);
         
@@ -93,8 +100,11 @@ class Scene
         std::shared_ptr<ge::gl::Buffer> gParticleSSBO; // Shader Storage Buffer Object for particles
         std::shared_ptr<ge::gl::Buffer> cubeVBO;
         std::shared_ptr<ge::gl::Buffer> planeVBO;
+        std::shared_ptr<ge::gl::Buffer> waterVBO;
+        int waterVertexCount = 0; // Number of vertices in waterVBO
         std::shared_ptr<ge::gl::VertexArray> cubeVAO;
         std::shared_ptr<ge::gl::VertexArray> planeVAO;
+        std::shared_ptr<ge::gl::VertexArray> waterVAO;
         std::shared_ptr<ge::gl::VertexArray> emptyVAO;
         std::shared_ptr<ge::gl::Framebuffer> depthMapFBO;
         int uFrameCounter = 0; // Frame counter for time-based updates

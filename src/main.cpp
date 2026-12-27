@@ -147,6 +147,7 @@ int main()
 
     lScene.InitCube();
     lScene.InitPlane();
+    lScene.InitWater();
     lScene.InitParticle(MAX_PARTICLE_NUMBER); // Initialize 100,000 particles
     bool running = true;
     auto previousFrame = SDL_GetPerformanceCounter();

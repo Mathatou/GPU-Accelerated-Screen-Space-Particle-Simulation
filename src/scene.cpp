@@ -170,9 +170,9 @@ void Scene::DrawGeometry(ge::gl::Program &pProgram, bool pSendUniforms)
         pProgram.set1f("uRoughness", 0.05f); // Set roughness for the plane
         pProgram.set1f("iTime", GetTime());
     }
-    model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -1.7f, 0.7f));
+    model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -1.2f, 0.7f));
     pProgram.setMatrix4fv("uModel", glm::value_ptr(model));
-    Draw3DPlane();
+    Draw3DWater();
 
     /// Ground plane
     if(pSendUniforms)
@@ -218,8 +218,10 @@ void Scene::Cleanup(SDL_Window* pWindow, SDL_GLContext pCtx)
     gParticleSSBO.reset();
     cubeVBO.reset();
     planeVBO.reset();
+    waterVBO.reset();
     cubeVAO.reset();
     planeVAO.reset();
+    waterVAO.reset();
     emptyVAO.reset();
     SDL_GL_DestroyContext(pCtx);
     SDL_DestroyWindow(pWindow);
@@ -348,6 +350,65 @@ void Scene::InitPlane()
     planeVAO->addAttrib(planeVBO, 1, 3, GL_FLOAT, 6 * sizeof(float), 3 * sizeof(float));
 }
 
+void Scene::InitWater()
+{
+    std::vector<float> vertices;
+    const float step = 0.25f;
+    const float yTop = -0.5f;
+    const float yBottom = -1.15f; // Controls the thickness of the river
+
+    // Top surface: a grid, so that the vertex shader has enough points to draw the waves
+    for(int i = 0; i < 80; ++i)
+    {
+        for(int j = 0; j < 40; ++j)
+        {
+            float x0 = -10.0f + i * step;   // left side of the square
+            float x1 = x0 + step;           // right side
+            // same idea for z0 and z1, starting at -5
+            float z0 = -5.0f + j * step;    // bottom side of the square
+            float z1 = z0 + step;           // top side
+            // then push the 6 vertices: position + normal
+            vertices.insert(vertices.end(), {
+                x0, yTop, z0, 0.0f, 1.0f, 0.0f,
+                x1, yTop, z0, 0.0f, 1.0f, 0.0f,
+                x1, yTop, z1, 0.0f, 1.0f, 0.0f,
+
+                x1, yTop, z1, 0.0f, 1.0f, 0.0f,
+                x0, yTop, z1, 0.0f, 1.0f, 0.0f,
+                x0, yTop, z0, 0.0f, 1.0f, 0.0f
+            });
+        }
+    }
+
+    // Front (z = 5) and back (z = -5) faces. The left and right sides are hidden inside the banks.
+    // They use the same x steps as the grid, so their top edge follows the waves without gaps.
+    for(const float side : {1.0f, -1.0f})
+    {
+        const float z = 5.0f * side;
+        for(int i = 0; i < 80; ++i)
+        {
+            const float x0 = -10.0f + i * step;
+            const float x1 = x0 + step;
+            vertices.insert(vertices.end(), {
+                x0, yBottom, z, 0.0f, 0.0f, side,
+                x1, yBottom, z, 0.0f, 0.0f, side,
+                x1, yTop,    z, 0.0f, 0.0f, side,
+
+                x1, yTop,    z, 0.0f, 0.0f, side,
+                x0, yTop,    z, 0.0f, 0.0f, side,
+                x0, yBottom, z, 0.0f, 0.0f, side
+            });
+        }
+    }
+
+    waterVertexCount = static_cast<int>(vertices.size() / 6); // 6 floats per vertex
+    waterVBO = std::make_shared<Buffer>(vertices.size() * sizeof(float), vertices.data());
+    waterVAO = std::make_shared<VertexArray>();
+    waterVAO->addAttrib(waterVBO, 0, 3, GL_FLOAT, 6 * sizeof(float), 0);
+    waterVAO->addAttrib(waterVBO, 1, 3, GL_FLOAT, 6 * sizeof(float), 3 * sizeof(float));
+}
+
+
 #pragma endregion
 #pragma region Particles
 
@@ -408,6 +469,13 @@ void Scene::Draw3DPlane()
     planeVAO->bind();
     glDrawArrays(GL_TRIANGLES, 0, 36);
     planeVAO->unbind();
+}
+
+void Scene::Draw3DWater()
+{
+    waterVAO->bind();
+    glDrawArrays(GL_TRIANGLES, 0, waterVertexCount);
+    waterVAO->unbind();
 }
 
 void Scene::DrawParticles(glm::mat4 const& view, 

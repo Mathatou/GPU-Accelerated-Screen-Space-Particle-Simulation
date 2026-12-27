@@ -30,7 +30,10 @@ void ApplyWaterDisplacement(inout vec4 pWorldPosition)
         wave2Amplitude * 3.0 *
         cos(iTime * 3.5 + pWorldPosition.z * 3);
 
-    vNormal = normalize(vec3(-derivativeX, 1.0, -derivativeZ));
+    // Only the top surface gets the wave normal; the front and back faces keep their own.
+    vNormal = inNormal.y > 0.5
+        ? normalize(vec3(-derivativeX, 1.0, -derivativeZ))
+        : inNormal;
 }
 
 void main()
