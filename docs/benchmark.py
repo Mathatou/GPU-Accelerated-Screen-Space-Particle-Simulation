@@ -46,7 +46,19 @@ def vao(a):
     for k in(0,1): glEnableVertexAttribArray(k); glVertexAttribPointer(k,3,GL_FLOAT,False,24,ctypes.c_void_p(12*k))
     return v
 import ctypes
-cube,plane=vao(verts('InitCube')),vao(verts('InitPlane')); empty=glGenVertexArrays(1)
+def num(rx): return float(re.search(rx,cpp).group(1))
+WT,WB,WY=num(r'yTop = (-?[\d.]+)f'),num(r'yBottom = (-?[\d.]+)f'),num(r'vec3\(0\.0f, (-?[\d.]+)f, 0\.7f\)')
+def water():   # same mesh as Scene::InitWater
+    o=[]
+    for i in range(80):
+        x0=-10+i*.25; x1=x0+.25
+        for j in range(40):
+            z0=-5+j*.25; z1=z0+.25
+            for x,z in((x0,z0),(x1,z0),(x1,z1),(x1,z1),(x0,z1),(x0,z0)): o+=[x,WT,z,0,1,0]
+        for sd in(1,-1):
+            for x,y in((x0,WB),(x1,WB),(x1,WT),(x1,WT),(x0,WT),(x0,WB)): o+=[x,y,5*sd,0,0,sd]
+    return np.array(o,'f4')
+cube,plane,river=vao(verts('InitCube')),vao(verts('InitPlane')),vao(water()); empty=glGenVertexArrays(1)
 def tex(fmt,w,h):
     t=glGenTextures(1); glBindTexture(GL_TEXTURE_2D,t); glTexStorage2D(GL_TEXTURE_2D,1,fmt,w,h); return t   # GL default sampler state, as in the app
 def fbo(cols,d):
@@ -70,10 +82,10 @@ def draw(p,send):
     t=3.2
     def mat(c,r,w=0): 
         if send: f(p,'uColor',*c,1.); f(p,'uRoughness',r); i1(p,'bIsWater',w)
-    def d(v,m): m4(p,'uModel',m); glBindVertexArray(v); glDrawArrays(GL_TRIANGLES,0,36)
+    def d(v,m,n=36): m4(p,'uModel',m); glBindVertexArray(v); glDrawArrays(GL_TRIANGLES,0,n)
     mat((.55,.27,.07),.85); d(cube,tr(t,-1,0)); d(cube,tr(t,1,0))
     mat((.11,.32,.22),.75); [d(cube,tr(*x)) for x in((t+2,1,0),(t-2,1,0),(t,1,2),(t,1,-2),(t,3,0))]
-    mat((.66,.88,1.),.05,1); send and f(p,'iTime',fr*.016); d(plane,tr(0,-1.7,.7))
+    mat((.66,.88,1.),.05,1); send and f(p,'iTime',fr*.016); d(river,tr(0,WY,.7),80*42*6)
     mat((.56,.41,.14),.9); [d(plane,tr(x,0,.7,(.5,2.5,1.1))) for x in(-7,7)]
 def cammat():
     y,p=np.radians(cam['yaw']),np.radians(cam['pitch']); fw=np.array([np.cos(y)*np.cos(p),np.sin(p),np.sin(y)*np.cos(p)]); e=np.array(cam['p'],float); return look(e,e+fw,(0,1,0)),persp(W/H)
@@ -82,7 +94,7 @@ def frame(n):
     global fr; fr+=1; v,pr=cammat(); st(0)
     glBindFramebuffer(GL_FRAMEBUFFER,smf); glUseProgram(P['shadow']); glViewport(0,0,2048,2048); glClear(GL_DEPTH_BUFFER_BIT)
     L=norm((1,-1,.6)); ls=ortho(20,.1,50)@look(-L*25,(0,0,0),(0,1,0)); m4(P['shadow'],'uLightSpaceMatrix',ls); draw(P['shadow'],False); glViewport(0,0,W,H); st(1)
-    c=P['comp']; glUseProgram(c); f(c,'uDeltaTime',.016); m4(c,'uView',v); m4(c,'uProjection',pr)
+    c=P['comp']; glUseProgram(c); f(c,'uDeltaTime',.016); i1(c,'uFrameCounter',fr); f(c,'uCameraPos',*cam['p']); m4(c,'uView',v); m4(c,'uProjection',pr)
     for k,t in enumerate((gn,gc,gd)): glActiveTexture(GL_TEXTURE0+k); glBindTexture(GL_TEXTURE_2D,t)
     i1(c,'uActiveParticleCount',n); f(c,'uParticleColor',95/255,166/255,238/255); i1(c,'uIsColorManual',0); glDispatchCompute((n+255)//256,1,1); glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT|GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT); st(2)
     g=P['geo']; glClearColor(.2,.2,.2,1); glBindFramebuffer(GL_FRAMEBUFFER,gf); glUseProgram(g); glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D,sm); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT)
@@ -90,7 +102,7 @@ def frame(n):
     d=P['disp']; glBindFramebuffer(GL_FRAMEBUFFER,of); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT); glUseProgram(d)
     for k,t in enumerate((gn,gc,gd)): glActiveTexture(GL_TEXTURE0+k); glBindTexture(GL_TEXTURE_2D,t)
     m4(d,'uView',v); m4(d,'uProjection',pr); f(d,'uCameraPos',*cam['p']); glBindVertexArray(empty); glDrawArrays(GL_TRIANGLE_STRIP,0,4); st(4)
-    p=P['part']; glUseProgram(p); m4(p,'uView',v); m4(p,'uProjection',pr); m4(p,'uModel',np.eye(4)); glDisable(GL_DEPTH_TEST); glDrawArrays(GL_POINTS,0,n); glEnable(GL_DEPTH_TEST); st(5)
+    p=P['part']; glUseProgram(p); m4(p,'uView',v); m4(p,'uProjection',pr); m4(p,'uModel',np.eye(4)); glDrawArrays(GL_POINTS,0,n); st(5)
 def run(k,n): [frame(n) for _ in range(k)]
 def shot(n):
     glBindFramebuffer(GL_FRAMEBUFFER,of); glPixelStorei(GL_PACK_ALIGNMENT,1); b=glReadPixels(0,0,W,H,GL_RGB,GL_UNSIGNED_BYTE); Image.frombytes('RGB',(W,H),b).transpose(Image.FLIP_TOP_BOTTOM).save(f'cap/{n}.png'); print('shot',n,'err',glGetError())
@@ -102,20 +114,34 @@ def variant(k,v,fr_,a,b): s=rd(fr_); assert a in s; P[k]=prog((V,rd(v)),(F,s.rep
 size(1920,1080)
 run(240,100000); shot('default_100k')
 sv('g_color',get(gc,GL_RGBA,4,W,H)[...,:3]); nr=get(gn,GL_RGBA,4,W,H); sv('g_normal',nr[...,:3]*.5+.5); sv('g_rough',nr[...,3]); d=get(gd,GL_DEPTH_COMPONENT,1,W,H)[...,0]; z=.2*100/(100.1-(2*d-1)*99.9); sv('g_depth',np.where(d<1,1-(z-8)/16,0))
-# collisions: how far behind the visible surface are bouncing particles?
-n=100000; A=parts(n); frame(n); B=parts(n); v,pr=cammat()
-p4=np.c_[A[:,:3],np.ones(n)]@(pr@v).T; w=p4[:,3]; ndc=p4[:,:3]/w[:,None]; uv=ndc[:,:2]*.5+.5; on=(uv>0).all(1)&(uv<1).all(1)
-D=d[::-1]; s=D[np.clip((uv[:,1]*H).astype(int),0,H-1),np.clip((uv[:,0]*W).astype(int),0,W-1)]
-hit=on&(ndc[:,2]*.5+.5>s)&(ndc[:,2]*.5+.5<s+np.linalg.norm(A[:,4:7],axis=1)*.016); zs=.2*100/(100.1-(2*s-1)*99.9); gap=(w-zs)[hit&(w>0)]
-print('COLL hits/frame',hit.sum(),'behind camera',(hit&(w<=0)).sum(),'gap pct',np.percentile(gap,[10,50,90]),'share gap>0.5',(gap>.5).mean())
-rej=on&(w>0)&(ndc[:,2]*.5+.5>s)&~hit; print('occluded but rejected by thickness',rej.sum())
-# respawn determinism
-seen=[set() for _ in range(2000)]; prev=parts(2000); births=0
+# collisions, checked against the real geometry (the shader only knows the depth and normal images)
+BOX=[((x-1,y-1,z-1),(x+1,y+1,z+1)) for x,y,z in((3.2,-1,0),(3.2,1,0),(5.2,1,0),(1.2,1,0),(3.2,1,2),(3.2,1,-2),(3.2,3,0))]
+BOX+=[((x-5,-2.25,-4.8),(x+5,-1.25,6.2)) for x in(-7,7)]+[((-10,WY+WB+.1,-4.3),(10,WY+WT+.1,5.7))]
+def sdf(P):   # signed distance to the nearest box: negative inside
+    best=np.full(len(P),1e9)
+    for lo,hi in BOX:
+        lo,hi=np.array(lo),np.array(hi); q=np.abs(P-(lo+hi)/2)-(hi-lo)/2; best=np.minimum(best,np.linalg.norm(np.maximum(q,0),axis=1)+np.minimum(q.max(1),0))
+    return best
+def collisions(name,n=100000,frames=60):
+    run(200,n); A=parts(n); D=[]; entered=hit=0; was=None
+    for _ in range(frames):
+        frame(n); B=parts(n); alive=np.abs(A[:,3]-B[:,3]-.016)<1e-4; free=A[:,4:7]-[0,9.81*.016,0]
+        bounce=alive&(np.abs(B[:,4:7]-free).max(1)>1e-3); d=sdf(A[:,:3]); D.append(np.abs(d[bounce]))
+        if was is not None: e=alive&(was>0)&(d<0)&ok; entered+=e.sum(); hit+=(e&bounce).sum()
+        was,ok,A=d,alive,B
+    D=np.concatenate(D); print('COLL',name,'bounces/frame',round(len(D)/frames),'distance to real surface p50/p90/p99',np.round(np.percentile(D,[50,90,99]),3),'share >0.5',round((D>.5).mean(),4),'| drops entering a solid that bounce',round(hit/max(entered,1),3),'of',entered)
+collisions('start view')
+setcam((-3,3.5,13),-65,-14); collisions('raised view'); setcam((0,0,15.),-90,0); run(100,100000)
+# respawn variety
+seen=[set() for _ in range(2000)]; prev=parts(2000); births=0; Bn=np.zeros(2000,int)
 for _ in range(500):
-    frame(2000); c=parts(2000); r=np.where(c[:,3]>prev[:,3])[0]; births+=len(r); [seen[k].add(tuple(c[k,:3])) for k in r]; prev=c
-print('RESPAWN births',births,'max distinct spawn points for one particle',max(map(len,seen)),'seed mult',int(np.float32(.016)*np.float32(1000)))
+    frame(2000); c=parts(2000); r=np.where(c[:,3]>prev[:,3])[0]; births+=len(r); Bn[r]+=1; [seen[k].add(tuple(c[k,:3])) for k in r]; prev=c
+print('RESPAWN births',births,'distinct spawn points',sum(map(len,seen)),'particles that repeated a point',sum(len(x)<k for x,k in zip(seen,Bn)))
 run(240,1000000); shot('default_1m')
 setcam((-3,3.5,13),-65,-14); run(240,100000); shot('hero'); run(2,0); shot('hero_dry')
+# same view, with the drops that have bounced painted red
+new,cs=P['comp'],rd('0_particle.comp'); k='* reboundRatio;'; assert cs.count(k)==1
+P['comp']=prog((C,cs.replace(k,k+' vParticle.color=vec4(1.0,0.1,0.05,1.0);'))); run(300,40000); shot('hits'); P['comp']=new; run(200,1000000)
 setcam((0,.2,14),-82,-8); run(3,0); shot('ssr_on'); 
 variant('disp','0_display.vert','0_display.frag','0.85 * edgeFade','0.0 * edgeFade'); run(1,0); shot('ssr_off')
 P['disp']=prog((V,rd('0_display.vert')),(F,rd('0_display.frag')))
