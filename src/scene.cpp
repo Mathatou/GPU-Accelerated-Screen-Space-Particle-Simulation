@@ -423,11 +423,9 @@ void Scene::DrawParticles(glm::mat4 const& view,
     particleProgram->setMatrix4fv("uProjection",glm::value_ptr(projection));
     particleProgram->setMatrix4fv("uModel",glm::value_ptr(model));
     // particleProgram->set1i("uActiveParticleCount", pActiveParticleCount);
-    glDisable(GL_DEPTH_TEST);
     emptyVAO->bind();
     glDrawArrays(GL_POINTS, 0, pActiveParticleCount);
     emptyVAO->unbind();
-    glEnable(GL_DEPTH_TEST);
 }
 
 

@@ -108,6 +108,7 @@ void main()
 {
     vec4 baseColor = texture(uColorTex, vTexCoord);
     float depthValue = texture(uDepthTex, vTexCoord).r;
+    gl_FragDepth = depthValue;
     if(depthValue >= 1.0)
     {
         outScreenColor = baseColor;
