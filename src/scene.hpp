@@ -17,6 +17,7 @@ struct SceneParameters
     glm::vec3 lightDirection{1.0f, -1.0f, 0.6f};
     glm::vec4 lightColor{1.0f};
     float lightIntensity = 1.0f;
+    float deltaTime = 0.0f;
 };
 
 class Scene
@@ -96,6 +97,7 @@ class Scene
         std::shared_ptr<ge::gl::VertexArray> planeVAO;
         std::shared_ptr<ge::gl::VertexArray> emptyVAO;
         std::shared_ptr<ge::gl::Framebuffer> depthMapFBO;
+        int uFrameCounter = 0; // Frame counter for time-based updates
         /// @brief Loads a shader source file from the configured shader directory.
         std::string LoadShader(const std::string& fileName);
 

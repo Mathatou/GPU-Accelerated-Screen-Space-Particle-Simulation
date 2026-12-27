@@ -175,7 +175,7 @@ int main()
         const float deltaTime = static_cast<float>(currentFrame - previousFrame) /
             static_cast<float>(lFrequency);
         previousFrame = currentFrame;
-
+        sceneParameters.deltaTime = std::min(deltaTime, 0.1f); // Update delta time in scene parameters
         for(const auto& [key, pressed] : keys)
         {
             if(pressed)
@@ -283,11 +283,12 @@ int main()
         SDL_GL_SwapWindow(lWindow);
     }
     #pragma endregion
-    lScene.Cleanup(lWindow, context);
-
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
+    
+    lScene.Cleanup(lWindow, context);
+
 
     return 0;
 }

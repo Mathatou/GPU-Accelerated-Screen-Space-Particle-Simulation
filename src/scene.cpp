@@ -429,7 +429,7 @@ void Scene::DrawScene(int windowWidth, int windowHeight, const SceneParameters& 
     //     glm::vec3(0.5f, 1.0f, 0.0f));
     // const glm::mat4 view = glm::lookAt(glm::vec3(0.0f, 0.0f, 5.0f),
     //     glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-
+    uFrameCounter++;
     glm::mat4 view = glm::mat4(1.0f);
     lCamera.Update();
     view = lCamera.GetViewMatrix(view);
@@ -466,8 +466,8 @@ void Scene::DrawScene(int windowWidth, int windowHeight, const SceneParameters& 
     gParticleSSBO->bindBase(GL_SHADER_STORAGE_BUFFER, 0);
     computeProgram->use();
     // The compute shader uses this value to advance position and lifetime.
-    const float deltaTime = 0.016f; // Assuming a fixed time step of 16ms (60 FPS)
-    computeProgram->set1f("uDeltaTime",deltaTime);
+    computeProgram->set1f("uDeltaTime",parameters.deltaTime);
+    computeProgram->set1i("uFrameCounter",uFrameCounter);
     computeProgram->setMatrix4fv("uView",glm::value_ptr(view));
     computeProgram->setMatrix4fv("uProjection",glm::value_ptr(projection));
     normalTexture->bind(0);
