@@ -23,7 +23,7 @@ layout(location = 3) uniform int uActiveParticleCount; // Number of active parti
 layout(location = 4) uniform vec3 uParticleColor; // Color of the particles
 layout(location = 5) uniform int uIsColorManual; // Flag to determine if the color is manual or from the texture
 layout(location = 6) uniform int uFrameCounter;
-
+layout(location = 7) uniform vec3 uCameraPos;
 
 void Update(float deltaTime, inout Particle pParticle, uint pIndex)
 {
@@ -112,12 +112,18 @@ void main()
         float surfaceNdcZ = depthValue * 2.0 - 1.0;
         float surfaceDistance = uProjection[3][2] / (surfaceNdcZ + uProjection[2][2]);
 
-        if(particleDistance > surfaceDistance && 
-           particleDistance < surfaceDistance + thickness &&
+        vec3 particlePos = vParticle.position_lifetime.xyz;
+        vec3 surfacePos = uCameraPos + (particlePos - uCameraPos) * (surfaceDistance / particleDistance);
+        float penetration = dot(surfacePos - particlePos, surfaceNormal);
+        
+        if(penetration > 0.0  && 
+           penetration - thickness < 0.0 &&
+           depthValue < 1.0 &&
            dot(vParticle.velocity_size.xyz, surfaceNormal) < 0.0)
         {
             float reboundRatio = 0.5; // Adjust this value to control the bounce effect
             vParticle.velocity_size.xyz = reflect(vParticle.velocity_size.xyz, surfaceNormal) * reboundRatio; // Reflect the velocity based on the surface normal
+            vParticle.color = vec4(1.0, 0.0, 0.0, 1.0); // Change color to red on collision
         }
     }
 

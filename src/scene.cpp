@@ -479,6 +479,7 @@ void Scene::DrawScene(int windowWidth, int windowHeight, const SceneParameters& 
     computeProgram->set1i("uFrameCounter",uFrameCounter);
     computeProgram->setMatrix4fv("uView",glm::value_ptr(view));
     computeProgram->setMatrix4fv("uProjection",glm::value_ptr(projection));
+    computeProgram->set3fv("uCameraPos",glm::value_ptr(lCamera.GetPosition()));
     normalTexture->bind(0);
     colorTexture->bind(1);
     depthTexture->bind(2);
