@@ -100,7 +100,6 @@ def setcam(p,y,pi): cam.update(p=p,yaw=y,pitch=pi)
 sv=lambda n,x: Image.fromarray((np.clip(x,0,1)*255).astype('u1')).save(f'cap/{n}.png')
 def variant(k,v,fr_,a,b): s=rd(fr_); assert a in s; P[k]=prog((V,rd(v)),(F,s.replace(a,b)))
 size(1920,1080)
-print('F0 as shipped',(lambda b:(glGetUniformfv(P['disp'],U(P['disp'],'F0'),b),list(b)))((GLfloat*3)())[1])
 run(240,100000); shot('default_100k')
 sv('g_color',get(gc,GL_RGBA,4,W,H)[...,:3]); nr=get(gn,GL_RGBA,4,W,H); sv('g_normal',nr[...,:3]*.5+.5); sv('g_rough',nr[...,3]); d=get(gd,GL_DEPTH_COMPONENT,1,W,H)[...,0]; z=.2*100/(100.1-(2*d-1)*99.9); sv('g_depth',np.where(d<1,1-(z-8)/16,0))
 # collisions: how far behind the visible surface are bouncing particles?
@@ -117,9 +116,8 @@ for _ in range(500):
 print('RESPAWN births',births,'max distinct spawn points for one particle',max(map(len,seen)),'seed mult',int(np.float32(.016)*np.float32(1000)))
 run(240,1000000); shot('default_1m')
 setcam((-3,3.5,13),-65,-14); run(240,100000); shot('hero'); run(2,0); shot('hero_dry')
-setcam((0,.2,14),-82,-8); run(3,0); shot('ssr_on'); on_=np.array(Image.open('cap/ssr_on.png')).astype(int)
+setcam((0,.2,14),-82,-8); run(3,0); shot('ssr_on'); 
 variant('disp','0_display.vert','0_display.frag','0.85 * edgeFade','0.0 * edgeFade'); run(1,0); shot('ssr_off')
-variant('disp','0_display.vert','0_display.frag','0.85 * edgeFade','0.85 * edgeFade'); f(P['disp'],'F0',.02,.02,.02); run(1,0); shot('ssr_f0')
 P['disp']=prog((V,rd('0_display.vert')),(F,rd('0_display.frag')))
 setcam((9.5,3.5,5.5),-115,-42); run(3,0); shot('sh_poisson'); variant('geo','0_geometry.vert','0_geometry.frag','spread = 2.5','spread = 0.0'); run(3,0); shot('sh_hard')
 P['geo']=prog((V,rd('0_geometry.vert')),(F,rd('0_geometry.frag')))
