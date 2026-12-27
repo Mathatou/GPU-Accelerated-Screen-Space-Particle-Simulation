@@ -4,12 +4,12 @@ PROJECT(Particle)
 option(SDL_SHARED "" OFF)
 option(SDL_STATIC "" ON)
 add_subdirectory(libs/vendored/SDL)
-add_subdirectory(libs/geGL-master)
+add_subdirectory(libs/geGL)
 
 
 find_package(glm REQUIRED)
 
-set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/imgui-master)
+set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/imgui)
 
 add_executable(${PROJECT_NAME}
     src/main.cpp

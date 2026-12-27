@@ -1,0 +1,9 @@
+[submodule "libs/vendored/SDL"]
+	path = libs/vendored/SDL
+	url = https://github.com/libsdl-org/SDL.git
+[submodule "libs/geGL"]
+	path = libs/geGL
+	url = https://github.com/dormon/geGL.git
+[submodule "libs/imgui"]
+	path = libs/imgui
+	url = https://github.com/ocornut/imgui.git

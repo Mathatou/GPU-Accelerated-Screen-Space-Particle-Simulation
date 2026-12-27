@@ -2,9 +2,9 @@
 #include "scene.hpp"
 
 #include <iostream>
-#include "../libs/imgui-master/imgui.h"
-#include "../libs/imgui-master/backends/imgui_impl_sdl3.h"
-#include "../libs/imgui-master/backends/imgui_impl_opengl3.h"
+#include "imgui.h"
+#include "imgui_impl_sdl3.h"
+#include "imgui_impl_opengl3.h"
 
 #include <glm/gtc/type_ptr.hpp>
 #include <map>
