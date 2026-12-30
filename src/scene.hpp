@@ -89,15 +89,18 @@ class Scene
         bool bIsSceneInitialized = false;
         const std::string shaderFolder = "../src/shaders/";
         std::shared_ptr<ge::gl::Framebuffer> geometryBuffer;
+        std::shared_ptr<ge::gl::Framebuffer> lightFBO;
         std::shared_ptr<ge::gl::Texture> normalTexture;
         std::shared_ptr<ge::gl::Texture> depthTexture;
         std::shared_ptr<ge::gl::Texture> ShadowMapTexture;
         std::shared_ptr<ge::gl::Texture> colorTexture;
+        std::shared_ptr<ge::gl::Texture> lightTexture;
         std::shared_ptr<ge::gl::Program> geometryProgram;
         std::shared_ptr<ge::gl::Program> displayProgram;
         std::shared_ptr<ge::gl::Program> computeProgram;
         std::shared_ptr<ge::gl::Program> particleProgram;
         std::shared_ptr<ge::gl::Program> shadowProgram;
+        std::shared_ptr<ge::gl::Program> lightProgram;
         std::shared_ptr<ge::gl::Buffer> gParticleSSBO; // Shader Storage Buffer Object for particles
         std::shared_ptr<ge::gl::Buffer> cubeVBO;
         std::shared_ptr<ge::gl::Buffer> planeVBO;

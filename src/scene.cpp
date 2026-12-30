@@ -77,13 +77,21 @@ void Scene::Initialise(SDL_Window** pPWindow, SDL_GLContext* pPCtx,
     glTextureParameteri(ShadowMapTexture->getId(), GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
     glTextureParameteri(ShadowMapTexture->getId(), GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
 
+    // Create a other framebuffer for the light pass.
+    lightFBO = std::make_shared<Framebuffer>();
+    initTextureAndAttach(lightFBO, lightTexture, GL_TEXTURE_2D, GL_RGBA16F, width, height, GL_COLOR_ATTACHMENT0);
+
     shadowProgram = std::make_shared<Program>(
         std::make_shared<Shader>(GL_VERTEX_SHADER, LoadShader("shadow.vert")),
         std::make_shared<Shader>(GL_FRAGMENT_SHADER, LoadShader("shadow.frag"))
-        );
+    );
     geometryProgram = std::make_shared<Program>(
         std::make_shared<Shader>(GL_VERTEX_SHADER, LoadShader("0_geometry.vert")),
         std::make_shared<Shader>(GL_FRAGMENT_SHADER, LoadShader("0_geometry.frag"))
+    );
+    lightProgram = std::make_shared<Program>(
+        std::make_shared<Shader>(GL_VERTEX_SHADER, LoadShader("0_display.vert")),
+        std::make_shared<Shader>(GL_FRAGMENT_SHADER, LoadShader("0_light.frag"))
     );
     displayProgram = std::make_shared<Program>(
         std::make_shared<Shader>(GL_VERTEX_SHADER, LoadShader("0_display.vert")),
@@ -213,6 +221,7 @@ void Scene::onResize(int height, int width)
     initTextureAndAttach(geometryBuffer, colorTexture, GL_TEXTURE_2D, GL_RGBA8, width, height, GL_COLOR_ATTACHMENT0);
     initTextureAndAttach(geometryBuffer, normalTexture, GL_TEXTURE_2D, GL_RGBA16F, width, height, GL_COLOR_ATTACHMENT1);
     initTextureAndAttach(geometryBuffer, depthTexture, GL_TEXTURE_2D, GL_DEPTH_COMPONENT32, width, height, GL_DEPTH_ATTACHMENT);
+    initTextureAndAttach(lightFBO, lightTexture, GL_TEXTURE_2D, GL_RGBA16F, width, height, GL_COLOR_ATTACHMENT0);
     lCamera.Update(); // Update camera matrices if necessary
 }
 
@@ -229,14 +238,17 @@ void Scene::Cleanup(SDL_Window* pWindow, SDL_GLContext pCtx)
     computeProgram.reset();
     particleProgram.reset();
     shadowProgram.reset();
+    lightProgram.reset();
+    lightFBO.reset();
+    lightTexture.reset();
     gParticleSSBO.reset();
-    cubeVBO.reset();
-    planeVBO.reset();
-    waterVBO.reset();
-    cubeVAO.reset();
     planeVAO.reset();
     waterVAO.reset();
     emptyVAO.reset();
+    cubeVAO.reset();
+    cubeVBO.reset();
+    planeVBO.reset();
+    waterVBO.reset();
     SDL_GL_DestroyContext(pCtx);
     SDL_DestroyWindow(pWindow);
 }
@@ -584,25 +596,42 @@ void Scene::DrawScene(int windowWidth, int windowHeight, const SceneParameters& 
     // ====== GEOMETRY PASS ======
     geometryBuffer->bind();
     geometryProgram->use();
-    ShadowMapTexture->bind(3);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    geometryProgram->setMatrix4fv("uLightSpaceMatrix", glm::value_ptr(lightSpaceMatrix));
-    geometryProgram->set3fv("uLightDir", glm::value_ptr(lightDir));
-    geometryProgram->set4fv("uLightColor", glm::value_ptr(parameters.lightColor));
-    geometryProgram->set1f("uLightIntensity", parameters.lightIntensity);
     geometryBuffer->drawBuffers({GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1});
     geometryProgram->setMatrix4fv("uView", glm::value_ptr(view));
     geometryProgram->setMatrix4fv("uProjection", glm::value_ptr(projection));
-    geometryProgram->set3fv("uCameraPos", glm::value_ptr(lCamera.GetPosition()));
-
     DrawGeometry(*geometryProgram,true);
     geometryBuffer->unbind();
+
+
+    // ====== LIGHTING PASS ======
+    lightFBO->bind();
+    lightProgram->use();
+    colorTexture->bind(0);
+    normalTexture->bind(1);
+    depthTexture->bind(2);
+    ShadowMapTexture->bind(3);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    lightProgram->setMatrix4fv("uLightSpaceMatrix", glm::value_ptr(lightSpaceMatrix));
+    lightProgram->set3fv("uLightDir", glm::value_ptr(lightDir));
+    lightProgram->set4fv("uLightColor", glm::value_ptr(parameters.lightColor));
+    lightProgram->set1f("uLightIntensity", parameters.lightIntensity);
+    lightFBO->drawBuffers({GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1});
+    lightProgram->setMatrix4fv("uView", glm::value_ptr(view));
+    lightProgram->setMatrix4fv("uProjection", glm::value_ptr(projection));
+    lightProgram->set3fv("uCameraPos", glm::value_ptr(lCamera.GetPosition()));
+    emptyVAO->bind();
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    emptyVAO->unbind();
+    
+    lightFBO->unbind();
 
     // ====== DISPLAY PASS ======
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     displayProgram->use();
     normalTexture->bind(0);
-    colorTexture->bind(1);
+    lightTexture->bind(1);
     depthTexture->bind(2);
     displayProgram->setMatrix4fv("uView", glm::value_ptr(view));
     displayProgram->setMatrix4fv("uProjection", glm::value_ptr(projection));
