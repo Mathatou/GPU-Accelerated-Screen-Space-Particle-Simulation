@@ -617,7 +617,7 @@ void Scene::DrawScene(int windowWidth, int windowHeight, const SceneParameters& 
     lightProgram->set3fv("uLightDir", glm::value_ptr(lightDir));
     lightProgram->set4fv("uLightColor", glm::value_ptr(parameters.lightColor));
     lightProgram->set1f("uLightIntensity", parameters.lightIntensity);
-    lightFBO->drawBuffers({GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1});
+    lightFBO->drawBuffers(1, GL_COLOR_ATTACHMENT0);
     lightProgram->setMatrix4fv("uView", glm::value_ptr(view));
     lightProgram->setMatrix4fv("uProjection", glm::value_ptr(projection));
     lightProgram->set3fv("uCameraPos", glm::value_ptr(lCamera.GetPosition()));
