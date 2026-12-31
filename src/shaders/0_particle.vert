@@ -13,6 +13,10 @@ layout(std430, binding = 0) buffer ParticleBufferData
 {
     Particle particles[];
 };
+layout(std430, binding = 1)readonly buffer VisibleBufferData
+{
+    uint visibleIndices[];
+};
 
 uniform mat4 uModel;
 uniform mat4 uView;
@@ -22,7 +26,7 @@ uniform int uActiveParticleCount; // Number of active particles
 float particleSize = 0.02; // Size of the particle line segment
 void main()
 {
-    int particleIndex = gl_VertexID / 2; // Each particle has 2 vertices (start and end of the line)
+    uint particleIndex = visibleIndices[gl_VertexID / 2]; // Each particle has 2 vertices (start and end of the line)
     int particleTail = gl_VertexID % 2; // 0 for the start of the line, 1 for the end of the line
     vec3 lPosition = particles[particleIndex].position_lifetime.xyz;
     vec3 lVelocity = particles[particleIndex].velocity_size.xyz;

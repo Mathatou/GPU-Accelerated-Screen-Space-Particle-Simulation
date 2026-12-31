@@ -129,8 +129,7 @@ class Scene
         /// @brief Draws the particles in the scene.
         void DrawParticles(glm::mat4 const& view, 
             glm::mat4 const& projection,
-            glm::mat4 const& model,
-            int pActiveParticleCount
+            glm::mat4 const& model
         );
         std::vector<Particle> lParticles; // Vector to hold particles
 

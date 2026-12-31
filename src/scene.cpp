@@ -511,8 +511,7 @@ void Scene::Draw3DWater()
 
 void Scene::DrawParticles(glm::mat4 const& view, 
     glm::mat4 const& projection,
-    glm::mat4 const& model,
-    int pActiveParticleCount
+    glm::mat4 const& model
 )
 {
     particleProgram->use();
@@ -521,9 +520,9 @@ void Scene::DrawParticles(glm::mat4 const& view,
     particleProgram->setMatrix4fv("uView",glm::value_ptr(view));
     particleProgram->setMatrix4fv("uProjection",glm::value_ptr(projection));
     particleProgram->setMatrix4fv("uModel",glm::value_ptr(model));
-    // particleProgram->set1i("uActiveParticleCount", pActiveParticleCount);
     emptyVAO->bind();
-    glDrawArrays(GL_LINES, 0, pActiveParticleCount*2); // Each particle is represented by a line segment (2 vertices)
+    drawCommandBuffer->bind(GL_DRAW_INDIRECT_BUFFER); // Bind the draw command buffer for indirect drawing
+    glDrawArraysIndirect(GL_LINES, nullptr); // Draw particles using the draw command buffer
     emptyVAO->unbind();
 }
 
@@ -597,7 +596,7 @@ void Scene::DrawScene(int windowWidth, int windowHeight, const SceneParameters& 
     computeProgram->dispatch(workGroupCount, 1, 1);
 
     // Ensure that the compute shader has finished writing to the SSBO before rendering
-    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
+    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_COMMAND_BARRIER_BIT);
     
     glClearColor(0.2f, 0.2f, 0.2f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -652,7 +651,7 @@ void Scene::DrawScene(int windowWidth, int windowHeight, const SceneParameters& 
     
     glm::mat4 model = glm::mat4(1.0f);
     
-    DrawParticles(view, projection, model, parameters.activeParticleCount);
+    DrawParticles(view, projection, model);
 
 
     #pragma endregion
