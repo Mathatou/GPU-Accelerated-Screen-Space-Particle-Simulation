@@ -6,6 +6,11 @@ uniform vec3 uLightDir;
 uniform vec4 uLightColor;
 uniform float uLightIntensity;
 
+const vec3  LAMP_POSITION  = vec3(2.5, 0.5, 3.0);   // above the river
+const vec3  LAMP_COLOR     = vec3(1.0, 0.71, 0.2);   // warm orange
+const float LAMP_RADIUS    = 5.0;
+const float LAMP_INTENSITY = 1.0;
+
 layout(location = 0)out vec4 outScreenColor;
 layout(location = 1) uniform mat4 uView;
 layout(location = 2) uniform mat4 uProjection;
@@ -106,6 +111,16 @@ void main()
     vec3 litColor = lColor.rgb *
         (((1.0 - shadow) * (specular + diffuse) *
           uLightIntensity * uLightColor.rgb) + ambient);
+
+    // LAMP 
+    vec3 surafecToLamp = LAMP_POSITION - lWorldPosition.xyz;
+    float lampDistance = length(surafecToLamp);
+    vec3 lampDirection = surafecToLamp / lampDistance;
+    float lampFade = clamp(1.0 - (lampDistance / LAMP_RADIUS), 0.0, 1.0);
+    float lampDiffuse = max(dot(normal, lampDirection), 0.0);
+    vec3 lampLitColor = lColor.rgb * (lampDiffuse * LAMP_INTENSITY * LAMP_COLOR.rgb * lampFade);
+
+    litColor += lampLitColor;
 
     outScreenColor = vec4(litColor, lColor.a);
 }
