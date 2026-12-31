@@ -20,7 +20,13 @@ struct SceneParameters
     float deltaTime = 0.0f;
     bool highlightCubeHits = false; // Drops that bounce off the rotating cube turn yellow
 };
-
+struct DrawCommand
+{
+    GLuint count;        // Number of vertices to draw
+    GLuint instanceCount; // Number of instances to draw
+    GLuint first;        // Starting index in the vertex buffer
+    GLuint baseInstance;  // Base instance for instanced rendering
+};
 class Scene
 {
     public:
@@ -102,6 +108,8 @@ class Scene
         std::shared_ptr<ge::gl::Program> shadowProgram;
         std::shared_ptr<ge::gl::Program> lightProgram;
         std::shared_ptr<ge::gl::Buffer> gParticleSSBO; // Shader Storage Buffer Object for particles
+        std::shared_ptr<ge::gl::Buffer> visibleSSBO;
+        std::shared_ptr<ge::gl::Buffer> drawCommandBuffer;
         std::shared_ptr<ge::gl::Buffer> cubeVBO;
         std::shared_ptr<ge::gl::Buffer> planeVBO;
         std::shared_ptr<ge::gl::Buffer> waterVBO;

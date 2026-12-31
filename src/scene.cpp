@@ -249,6 +249,8 @@ void Scene::Cleanup(SDL_Window* pWindow, SDL_GLContext pCtx)
     cubeVBO.reset();
     planeVBO.reset();
     waterVBO.reset();
+    visibleSSBO.reset();
+    drawCommandBuffer.reset();
     SDL_GL_DestroyContext(pCtx);
     SDL_DestroyWindow(pWindow);
 }
@@ -464,6 +466,7 @@ void Scene::InitParticle(int pNumber)
         lParticles.push_back(Particle(lPosition, lVelocity, lLifetime, lSize, lColor));
     }
     InitParticleBuffer();
+    
 }
 
 
@@ -479,6 +482,8 @@ void Scene::InitParticleBuffer()
     // GL_DYNAMIC_DRAW : The data store contents will be modified repeatedly and used many times. 
     gParticleSSBO = std::make_shared<Buffer>(lParticles.size() * sizeof(Particle), lParticles.data(), GL_DYNAMIC_DRAW);
     gParticleSSBO->bindBase(GL_SHADER_STORAGE_BUFFER, 0); // Bind to binding point 0
+    visibleSSBO = std::make_shared<Buffer>(lParticles.size() * sizeof(int), nullptr, GL_DYNAMIC_DRAW);
+    drawCommandBuffer = std::make_shared<Buffer>(4 * sizeof(GLuint), nullptr, GL_DYNAMIC_DRAW);
 }
 
 #pragma endregion
@@ -583,6 +588,10 @@ void Scene::DrawScene(int windowWidth, int windowHeight, const SceneParameters& 
     computeProgram->set3fv("uParticleColor", glm::value_ptr(parameters.particleColor));
     computeProgram->set1i("uIsColorManual", parameters.isColorManual ? 1 : 0);
     
+    visibleSSBO->bindBase(GL_SHADER_STORAGE_BUFFER, 1);
+    drawCommandBuffer->bindBase(GL_SHADER_STORAGE_BUFFER, 2);
+    DrawCommand command = DrawCommand{0, 1, 0, 0}; // Set the draw command for the compute shader
+    drawCommandBuffer->setData(&command, sizeof(command)); // Set the draw command for the compute shader
     // Compute the number of work groups needed based on the number of particles
     const GLuint workGroupCount = static_cast<GLuint>((parameters.activeParticleCount + 255) / 256);
     computeProgram->dispatch(workGroupCount, 1, 1);

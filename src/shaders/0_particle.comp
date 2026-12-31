@@ -12,7 +12,14 @@ layout(std430, binding = 0) buffer ParticleBufferData
 {
     Particle particles[];
 };
-
+layout(std430, binding = 1) buffer VisibleBufferData
+{
+    uint visibleIndices[];
+};
+layout(std430, binding = 2) buffer DrawCommandBufferData
+{
+    uint drawCommand[4]; // count, instanceCount, first, baseInstance
+};
 layout(location = 0) uniform float uDeltaTime; 
 layout(binding = 0) uniform sampler2D uNormalTex;
 layout(binding = 1) uniform sampler2D uColorTex;
@@ -143,6 +150,15 @@ void main()
     if(vParticle.position_lifetime.y <= -2.5 || vParticle.position_lifetime.w <= 0.0)
     {
         ResetParticle(vParticle, seed);
+    }
+
+    vec4 newClipPos = uProjection*uView*vec4(vParticle.position_lifetime.xyz, 1.0);
+    // Check if the particle is within the view frustum
+    bool isVisible = abs(newClipPos.x) < 1.1 * newClipPos.w && abs(newClipPos.y) < 1.1 * newClipPos.w; 
+    if(isVisible)
+    {
+        uint visibleIndex = atomicAdd(drawCommand[0], 2u) / 2u; // Increment the count of visible particles
+        visibleIndices[visibleIndex] = index; // Store the index of the visible particle
     }
     particles[index] = vParticle;
 }
