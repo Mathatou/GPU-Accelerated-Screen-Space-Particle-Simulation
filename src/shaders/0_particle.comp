@@ -34,6 +34,7 @@ layout(location = 7) uniform vec3 uCameraPos;
 layout(location = 8) uniform int uHighlightCubeHits; // 1: drops that bounce off the rotating cube turn yellow
 layout(location = 9) uniform vec3 uCubeCenter; // Center of the rotating cube, in world space
 
+const float particleSize = 0.02; // Size of the particle line segment
 const vec3 HIGHLIGHT_COLOR = vec3(1.0, 0.9, 0.1);
 const float CUBE_HIT_RADIUS = 1.9; // A bit more than the center-corner distance, sqrt(3) = 1.73
 
@@ -152,10 +153,16 @@ void main()
         ResetParticle(vParticle, seed);
     }
 
-    vec4 newClipPos = uProjection*uView*vec4(vParticle.position_lifetime.xyz, 1.0);
+    vec3 lPosition = vParticle.position_lifetime.xyz;
+    vec3 lVelocity = vParticle.velocity_size.xyz;
+    vec4 newClipPos = uProjection*uView*vec4(lPosition, 1.0);
+    lPosition -= lVelocity * particleSize; // Offset the end of the line by a small amount in the direction of velocity
+    vec4 tailClipPos = uProjection*uView*vec4(lPosition, 1.0);
+
     // Check if the particle is within the view frustum
-    bool isVisible = abs(newClipPos.x) < 1.1 * newClipPos.w && abs(newClipPos.y) < 1.1 * newClipPos.w; 
-    if(isVisible)
+    bool isDropVisible = abs(newClipPos.x) < 1.1 * newClipPos.w && abs(newClipPos.y) < 1.1 * newClipPos.w; 
+    bool isTailVisible = abs(tailClipPos.x) < 1.1 * tailClipPos.w && abs(tailClipPos.y) < 1.1 * tailClipPos.w;
+    if(isDropVisible || isTailVisible)
     {
         uint visibleIndex = atomicAdd(drawCommand[0], 2u) / 2u; // Increment the count of visible particles
         visibleIndices[visibleIndex] = index; // Store the index of the visible particle
