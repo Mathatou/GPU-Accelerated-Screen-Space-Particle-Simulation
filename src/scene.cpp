@@ -518,7 +518,7 @@ void Scene::DrawParticles(glm::mat4 const& view,
     particleProgram->setMatrix4fv("uModel",glm::value_ptr(model));
     // particleProgram->set1i("uActiveParticleCount", pActiveParticleCount);
     emptyVAO->bind();
-    glDrawArrays(GL_POINTS, 0, pActiveParticleCount);
+    glDrawArrays(GL_LINES, 0, pActiveParticleCount*2); // Each particle is represented by a line segment (2 vertices)
     emptyVAO->unbind();
 }
 

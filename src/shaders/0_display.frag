@@ -65,12 +65,16 @@ vec2 RefineRayHit(vec3 pFrontPos, vec3 pBackPos)
     return refinedUV;
 }
 
+float LinearDistance(float pNdcZ, mat4 pProjection)
+{
+    return pProjection[3][2] / (pNdcZ + pProjection[2][2]);
+}
 
 void TraceReflection(vec3 pWorldPos, vec3 pRayDir,
                      out vec4 pReflectionColor, out float pMixFactor)
 {
     const float stepSize = 0.2;
-    const float thickness = 0.08;
+    const float thickness = stepSize * 1.2;
     const float maxSteps = 20/ stepSize;
     const vec2 screenCenter = vec2(0.5);
 
@@ -89,9 +93,10 @@ void TraceReflection(vec3 pWorldPos, vec3 pRayDir,
             break;
 
         float sampledDepth = texture(uDepthTex, rayTexCoord).r * 2.0 - 1.0;
-        
-        if(sampledDepth < currentNDC.z &&
-           sampledDepth > currentNDC.z - thickness)
+        float linearSampledDepth = LinearDistance(sampledDepth, uProjection);
+        float linearDepth = LinearDistance(currentNDC.z, uProjection);
+        if(linearSampledDepth < linearDepth &&
+           linearSampledDepth > linearDepth - thickness)
         {
             vec2 hitUV = RefineRayHit(prevRayPos, currentRayPos);
             float edgeFade = smoothstep(0.5, 0.45, distance(hitUV, screenCenter));

@@ -19,17 +19,18 @@ uniform mat4 uView;
 uniform mat4 uProjection;
 uniform int uActiveParticleCount; // Number of active particles
 
+float particleSize = 0.02; // Size of the particle line segment
 void main()
 {
-    vec4 worldPosition = uModel * vec4(
-        particles[gl_VertexID].position_lifetime.xyz, 
-        1.0
-        );
-    // Position of the particle in clip space
-    gl_Position = uProjection * uView * worldPosition;
-    float speed = length(particles[gl_VertexID].velocity_size.xyz) ; // Scale size based on velocity magnitude
-    gl_PointSize = (speed / gl_Position.w)*2.0 ; // Adjust the multiplier as needed for visual effect
-    gl_PointSize = clamp(gl_PointSize, 3.0, 6.0); // Clamp the point size to avoid too small or too large points
+    int particleIndex = gl_VertexID / 2; // Each particle has 2 vertices (start and end of the line)
+    int particleTail = gl_VertexID % 2; // 0 for the start of the line, 1 for the end of the line
+    vec3 lPosition = particles[particleIndex].position_lifetime.xyz;
+    vec3 lVelocity = particles[particleIndex].velocity_size.xyz;
+    
+    lPosition -= lVelocity * (float(particleTail) == 0 ? 0.0 : particleSize); // Offset the end of the line by a small amount in the direction of velocity
 
-    vParticleColor = particles[gl_VertexID].color;
+    vec4 worldPosition = uModel * vec4(lPosition, 1.0);
+    gl_Position = uProjection * uView * worldPosition;
+
+    vParticleColor = particles[particleIndex].color;
 }
