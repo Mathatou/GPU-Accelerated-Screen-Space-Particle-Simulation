@@ -8,7 +8,7 @@ os.makedirs("cap", exist_ok=True)
 import re,sys,time,glfw,numpy as np
 from OpenGL.GL import *
 from PIL import Image, ImageDraw
-import OpenGL; 
+import OpenGL
 SRC=sys.argv[1]; T0=time.time()
 def rd(f): return open(f'{SRC}/shaders/{f}',encoding='utf-8').read()
 glfw.init(); glfw.window_hint(glfw.VISIBLE,0); glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR,4); glfw.window_hint(glfw.CONTEXT_VERSION_MINOR,5)
@@ -26,7 +26,7 @@ def prog(*sh):
     return p
 V,F,C=GL_VERTEX_SHADER,GL_FRAGMENT_SHADER,GL_COMPUTE_SHADER
 P=dict(shadow=prog((V,rd('shadow.vert')),(F,rd('shadow.frag'))),geo=prog((V,rd('0_geometry.vert')),(F,rd('0_geometry.frag'))),
- disp=prog((V,rd('0_display.vert')),(F,rd('0_display.frag'))),comp=prog((C,rd('0_particle.comp'))),part=prog((V,rd('0_particle.vert')),(F,rd('0_particle.frag'))))
+ disp=prog((V,rd('0_display.vert')),(F,rd('0_display.frag'))),light=prog((V,rd('0_display.vert')),(F,rd('0_light.frag'))),comp=prog((C,rd('0_particle.comp'))),part=prog((V,rd('0_particle.vert')),(F,rd('0_particle.frag'))))
 U=lambda p,n: glGetUniformLocation(p,n)
 def m4(p,n,m): glProgramUniformMatrix4fv(p,U(p,n),1,GL_TRUE,m.astype('f4'))
 def f(p,n,*v): [glProgramUniform1f,None,glProgramUniform3f,glProgramUniform4f][len(v)-1](p,U(p,n),*v)
@@ -72,10 +72,14 @@ sm=tex(GL_DEPTH_COMPONENT32,2048,2048)
 for k,v in((GL_TEXTURE_MIN_FILTER,GL_LINEAR),(GL_TEXTURE_MAG_FILTER,GL_LINEAR),(GL_TEXTURE_COMPARE_MODE,GL_COMPARE_REF_TO_TEXTURE),(GL_TEXTURE_COMPARE_FUNC,GL_LEQUAL),(GL_TEXTURE_WRAP_S,GL_CLAMP_TO_BORDER),(GL_TEXTURE_WRAP_T,GL_CLAMP_TO_BORDER)): glTexParameteri(GL_TEXTURE_2D,k,v)
 glTexParameterfv(GL_TEXTURE_2D,GL_TEXTURE_BORDER_COLOR,[1,1,1,1]); smf=fbo([],sm)
 def size(w,h):
-    global W,H,gc,gn,gd,gf,oc,of; W,H=w,h; gc,gn,gd=tex(GL_RGBA8,w,h),tex(GL_RGBA16F,w,h),tex(GL_DEPTH_COMPONENT32,w,h); gf=fbo([gc,gn],gd); oc=tex(GL_RGBA8,w,h); of=fbo([oc],tex(GL_DEPTH_COMPONENT32,w,h))
+    global W,H,gc,gn,gd,gf,oc,of,lt,lf; W,H=w,h; gc,gn,gd=tex(GL_RGBA8,w,h),tex(GL_RGBA16F,w,h),tex(GL_DEPTH_COMPONENT32,w,h); gf=fbo([gc,gn],gd); lt=tex(GL_RGBA16F,w,h); lf=fbo([lt],tex(GL_DEPTH_COMPONENT32,w,h)); oc=tex(GL_RGBA8,w,h); of=fbo([oc],tex(GL_DEPTH_COMPONENT32,w,h))
 N=1000000; rng=np.random.default_rng(1); a=np.zeros((N,12),'f4'); a[:,0:3]=rng.uniform(-5,5,(N,3)); a[:,3]=rng.uniform(1,2,N); a[:,4:7]=rng.uniform(-1,1,(N,3)); a[:,7]=rng.uniform(.1,.3,N); a[:,8:]=(95/255,166/255,238/255,1)
 ssbo=glGenBuffers(1); glBindBuffer(GL_SHADER_STORAGE_BUFFER,ssbo); glBufferData(GL_SHADER_STORAGE_BUFFER,a.nbytes,a,GL_DYNAMIC_DRAW); glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,ssbo)
-cam=dict(p=(0,0,15.),yaw=-90,pitch=0); fr=0; q=glGenQueries(6); timing=False
+vis,cmd=glGenBuffers(2)   # list of visible drops and the indirect draw command, as in Scene::InitParticleBuffer
+for b,z in((vis,4*N),(cmd,16)): glBindBuffer(GL_SHADER_STORAGE_BUFFER,b); glBufferData(GL_SHADER_STORAGE_BUFFER,z,None,GL_DYNAMIC_DRAW)
+glBindBufferBase(GL_SHADER_STORAGE_BUFFER,1,vis); glBindBufferBase(GL_SHADER_STORAGE_BUFFER,2,cmd); glBindBuffer(GL_DRAW_INDIRECT_BUFFER,cmd); culling=True
+def drawn(): return int(np.frombuffer(bytes(glGetBufferSubData(GL_DRAW_INDIRECT_BUFFER,0,16)),'u4')[0])//2
+cam=dict(p=(0,0,15.),yaw=-90,pitch=0); fr=0; q=glGenQueries(7); timing=False
 def st(k):
     if timing: glQueryCounter(int(q[k]),GL_TIMESTAMP)
 CC=re.search(r'rotatingCubeCenter\{(-?[\d.]+)f, (-?[\d.]+)f, (-?[\d.]+)f\}',open(f'{SRC}/scene.hpp',encoding='utf-8').read()); CC=np.array([float(x) for x in CC.groups()])
@@ -94,20 +98,23 @@ def draw(p,send):
     mat((.56,.41,.14),.9); [d(plane,tr(x,0,.7,(.5,2.5,1.1))) for x in(-7,7)]
 def cammat():
     y,p=np.radians(cam['yaw']),np.radians(cam['pitch']); fw=np.array([np.cos(y)*np.cos(p),np.sin(p),np.sin(y)*np.cos(p)]); e=np.array(cam['p'],float); return look(e,e+fw,(0,1,0)),persp(W/H)
-glEnable(GL_DEPTH_TEST); glEnable(GL_PROGRAM_POINT_SIZE)
+glEnable(GL_DEPTH_TEST); 
 def frame(n):
     global fr; fr+=1; v,pr=cammat(); st(0)
     glBindFramebuffer(GL_FRAMEBUFFER,smf); glUseProgram(P['shadow']); glViewport(0,0,2048,2048); glClear(GL_DEPTH_BUFFER_BIT)
     L=norm((1,-1,.6)); ls=ortho(20,.1,50)@look(-L*25,(0,0,0),(0,1,0)); m4(P['shadow'],'uLightSpaceMatrix',ls); draw(P['shadow'],False); glViewport(0,0,W,H); st(1)
     c=P['comp']; glUseProgram(c); f(c,'uDeltaTime',.016); i1(c,'uFrameCounter',fr); f(c,'uCameraPos',*cam['p']); m4(c,'uView',v); m4(c,'uProjection',pr)
     for k,t in enumerate((gn,gc,gd)): glActiveTexture(GL_TEXTURE0+k); glBindTexture(GL_TEXTURE_2D,t)
-    i1(c,'uActiveParticleCount',n); f(c,'uParticleColor',95/255,166/255,238/255); i1(c,'uIsColorManual',0); i1(c,'uHighlightCubeHits',0); f(c,'uCubeCenter',*CC); glDispatchCompute((n+255)//256,1,1); glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT|GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT); st(2)
+    i1(c,'uActiveParticleCount',n); f(c,'uParticleColor',95/255,166/255,238/255); i1(c,'uIsColorManual',0); i1(c,'uHighlightCubeHits',0); f(c,'uCubeCenter',*CC); glBufferSubData(GL_DRAW_INDIRECT_BUFFER,0,16,np.array([0,1,0,0],'u4')); glDispatchCompute((n+255)//256,1,1); glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT|GL_COMMAND_BARRIER_BIT); st(2)
     g=P['geo']; glClearColor(.2,.2,.2,1); glBindFramebuffer(GL_FRAMEBUFFER,gf); glUseProgram(g); glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D,sm); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT)
-    m4(g,'uLightSpaceMatrix',ls); f(g,'uLightDir',*L); f(g,'uLightColor',1.,1.,1.,1.); f(g,'uLightIntensity',1.); m4(g,'uView',v); m4(g,'uProjection',pr); f(g,'uCameraPos',*cam['p']); draw(g,True); st(3)
+    m4(g,'uView',v); m4(g,'uProjection',pr); draw(g,True); st(3)
+    l=P['light']; glBindFramebuffer(GL_FRAMEBUFFER,lf); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT); glUseProgram(l)
+    for k,t in enumerate((gc,gn,gd,sm)): glActiveTexture(GL_TEXTURE0+k); glBindTexture(GL_TEXTURE_2D,t)
+    m4(l,'uLightSpaceMatrix',ls); f(l,'uLightDir',*L); f(l,'uLightColor',1.,1.,1.,1.); f(l,'uLightIntensity',1.); m4(l,'uView',v); m4(l,'uProjection',pr); f(l,'uCameraPos',*cam['p']); glBindVertexArray(empty); glDrawArrays(GL_TRIANGLE_STRIP,0,4); st(4)
     d=P['disp']; glBindFramebuffer(GL_FRAMEBUFFER,of); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT); glUseProgram(d)
-    for k,t in enumerate((gn,gc,gd)): glActiveTexture(GL_TEXTURE0+k); glBindTexture(GL_TEXTURE_2D,t)
-    m4(d,'uView',v); m4(d,'uProjection',pr); f(d,'uCameraPos',*cam['p']); glBindVertexArray(empty); glDrawArrays(GL_TRIANGLE_STRIP,0,4); st(4)
-    p=P['part']; glUseProgram(p); m4(p,'uView',v); m4(p,'uProjection',pr); m4(p,'uModel',np.eye(4)); glDrawArrays(GL_POINTS,0,n); st(5)
+    for k,t in enumerate((gn,lt,gd)): glActiveTexture(GL_TEXTURE0+k); glBindTexture(GL_TEXTURE_2D,t)
+    m4(d,'uView',v); m4(d,'uProjection',pr); f(d,'uCameraPos',*cam['p']); glBindVertexArray(empty); glDrawArrays(GL_TRIANGLE_STRIP,0,4); st(5)
+    p=P['part']; glUseProgram(p); m4(p,'uView',v); m4(p,'uProjection',pr); m4(p,'uModel',np.eye(4)); glDrawArraysIndirect(GL_LINES,None) if culling else glDrawArrays(GL_LINES,0,2*n); st(6)
 def run(k,n): [frame(n) for _ in range(k)]
 def shot(n):
     glBindFramebuffer(GL_FRAMEBUFFER,of); glPixelStorei(GL_PACK_ALIGNMENT,1); b=glReadPixels(0,0,W,H,GL_RGB,GL_UNSIGNED_BYTE); Image.frombytes('RGB',(W,H),b).transpose(Image.FLIP_TOP_BOTTOM).save(f'cap/{n}.png'); print('shot',n,'err',glGetError())
@@ -118,7 +125,7 @@ sv=lambda n,x: Image.fromarray((np.clip(x,0,1)*255).astype('u1')).save(f'cap/{n}
 def variant(k,v,fr_,a,b): s=rd(fr_); assert a in s; P[k]=prog((V,rd(v)),(F,s.replace(a,b)))
 size(1920,1080)
 run(240,100000); shot('default_100k')
-sv('g_color',get(gc,GL_RGBA,4,W,H)[...,:3]); nr=get(gn,GL_RGBA,4,W,H); sv('g_normal',nr[...,:3]*.5+.5); sv('g_rough',nr[...,3]); d=get(gd,GL_DEPTH_COMPONENT,1,W,H)[...,0]; z=.2*100/(100.1-(2*d-1)*99.9); sv('g_depth',np.where(d<1,1-(z-8)/16,0))
+sv('g_color',get(gc,GL_RGBA,4,W,H)[...,:3]); sv('g_lit',get(lt,GL_RGBA,4,W,H)[...,:3]); nr=get(gn,GL_RGBA,4,W,H); sv('g_normal',nr[...,:3]*.5+.5); sv('g_rough',nr[...,3]); d=get(gd,GL_DEPTH_COMPONENT,1,W,H)[...,0]; z=.2*100/(100.1-(2*d-1)*99.9); sv('g_depth',np.where(d<1,1-(z-8)/16,0))
 # collisions, checked against the real geometry (the shader only knows the depth and normal images)
 BOX=[((x-1,y-1,z-1),(x+1,y+1,z+1)) for x,y,z in((3.2,-1,0),(3.2,1,0),(5.2,1,0),(1.2,1,0),(3.2,1,2),(3.2,1,-2),(3.2,3,0))]
 BOX+=[((x-5,-2.25,-4.8),(x+5,-1.25,6.2)) for x in(-7,7)]+[((-10,WY+WB+.1,-4.3),(10,WY+WT+.1,5.7))]
@@ -177,12 +184,24 @@ size(1920,1080); run(200,1000000)
 setcam((0,.2,14),-82,-8); run(3,0); shot('ssr_on'); 
 variant('disp','0_display.vert','0_display.frag','0.85 * edgeFade','0.0 * edgeFade'); run(1,0); shot('ssr_off')
 P['disp']=prog((V,rd('0_display.vert')),(F,rd('0_display.frag')))
-setcam((9.5,3.5,5.5),-115,-42); run(3,0); shot('sh_poisson'); variant('geo','0_geometry.vert','0_geometry.frag','spread = 2.5','spread = 0.0'); run(3,0); shot('sh_hard')
-P['geo']=prog((V,rd('0_geometry.vert')),(F,rd('0_geometry.frag')))
+setcam((9.5,3.5,5.5),-115,-42); run(3,0); shot('sh_poisson'); variant('light','0_display.vert','0_light.frag','spread = 2.5','spread = 0.0'); run(3,0); shot('sh_hard')
+P['light']=prog((V,rd('0_display.vert')),(F,rd('0_light.frag')))
+setcam((-2,3.2,11),-68,-20); run(3,0); shot('lamp_on'); variant('light','0_display.vert','0_light.frag','LAMP_INTENSITY = 1.0','LAMP_INTENSITY = 0.0'); run(1,0); shot('lamp_off'); P['light']=prog((V,rd('0_display.vert')),(F,rd('0_light.frag')))
 print('t',time.time()-T0)
 setcam((0,0,15.),-90,0); size(2048,1536)
 for n in(1,1000,10000,100000,250000,500000,1000000):
     timing=False; run(170,n); timing=True; R=[]
     for _ in range(200): frame(n); glFinish(); t=[glGetQueryObjectui64v(int(x),GL_QUERY_RESULT) for x in q]; t=[int(np.asarray(x).ravel()[0]) for x in t]; R.append(np.diff(t)/1e6)
-    R=np.array(R); print('BENCH',n,'shadow/comp/geo/ssr/part',np.round(np.median(R,0),3),'total med',round(np.median(R.sum(1)),3),'p95',round(np.percentile(R.sum(1),95),3))
+    R=np.array(R); print('BENCH',n,'shadow/comp/geo/light/ssr/part',np.round(np.median(R,0),3),'total med',round(np.median(R.sum(1)),3),'p95',round(np.percentile(R.sum(1),95),3))
+# off-screen culling: the same drops drawn from the visible list, and all of them
+cs=rd('0_particle.vert'); k='visibleIndices[gl_VertexID / 2]'; assert cs.count(k)==1; every=prog((V,cs.replace(k,'uint(gl_VertexID / 2)')),(F,rd('0_particle.frag'))); part=P['part']
+def pix(): glBindFramebuffer(GL_FRAMEBUFFER,of); return np.frombuffer(glReadPixels(0,0,W,H,GL_RGB,GL_UNSIGNED_BYTE),'u1').reshape(H,W,3).copy()
+still=prog((C,'#version 450\nlayout(local_size_x=1) in; void main(){}')); comp=P['comp']
+for vn,cc in(('start',((0,0,15.),-90,0)),('inside the rain',((0,1.,3.),-90,0)),('raised',((-3,3.5,14),-75,-14)),('looking away',((0,0,15.),90,0))):
+    setcam(*cc); timing=False; run(100,N); a=pix(); nv=drawn(); P['comp'],P['part'],culling=still,every,False; fr-=1; run(1,N); bad=int((a!=pix()).any(2).sum()); P['comp']=comp; T={}
+    for _ in range(3):
+        for c_ in(True,False):
+            culling=c_; P['part']=part if c_ else every; timing=False; run(8,N); timing=True
+            for _ in range(30): frame(N); glFinish(); t=[int(np.asarray(glGetQueryObjectui64v(int(x),GL_QUERY_RESULT)).ravel()[0]) for x in q]; T.setdefault(c_,[]).append(((t[6]-t[5])/1e6,(t[6]-t[0])/1e6))
+    culling=True; P['part']=part; print('CULL',vn,'drawn',nv,'of',N,'wrong pixels',bad,'| rain draw / frame ms: all',np.median(T[False],0).round(2),'culled',np.median(T[True],0).round(2))
 print('err',glGetError(),'t',time.time()-T0)
